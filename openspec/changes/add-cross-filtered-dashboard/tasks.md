@@ -44,5 +44,7 @@
 - [x] 6.5 Confirmar que los datasets y `data.js` no se modifican y que la exportación y el buffer siguen operando con 9.208 entidades.
 - [x] 6.6 Verificar `#reset-filters-btn`: restaura 9.208 entidades, deshabilita el botón cuando no hay filtros y sigue accesible con los gráficos colapsados.
 - [x] 6.7 Verificar el montaje diferido de la capa SINADER: `ensureLayerMounted()` reintenta en `idle` si el estilo aún se estabilizaba al cargar la primera capa; 9.101 puntos renderizados y dos fuentes GeoJSON activas.
+- [x] 6.8 Verificar colores por rubro: `RUBRO_COLORS` compartido por la expresión `match` de MapLibre, la leyenda y el gráfico; 21 entradas con colores distintos y 11 colores en el ranking (10 rubros + `Otros`).
+- [x] 6.9 Verificar presentación vertical de los tres gráficos: una sola columna, panel angosto, desplazamiento interno del panel y ausencia de barras de desplazamiento en la página.
 
 > Evidencia (Edge headless, `file:///C:/APP_OT/index.html`): 15 regiones / 11.606,56 ha; 11 barras de rubro (top 10 + "Otros") / 9.101 establecimientos; 3 segmentos de tratamiento / 11.517.611,74 t. Ocultar humedales → 9.101 entidades y gráfico de región vacío; restablecer → 9.208. Clic en `Metropolitana de Santiago` → 4.262 entidades, 4.251 establecimientos en el gráfico de rubro y expresión `["all", ...]` aplicada al mapa; segundo clic → 9.208. Clic en rubro `Otras actividades` → 1.968 entidades y gráfico de región vacío. Buffer bajo ese filtro → 1.968 áreas a 100 m. Sin errores en consola ni scrollbars.

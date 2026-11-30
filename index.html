@@ -57,6 +57,19 @@
       color: var(--clay-ink);
     }
 
+    #process-legend > div:last-child {
+      max-height: 11rem;
+      overflow-y: auto;
+      padding-right: 0.25rem;
+    }
+
+    #process-legend > div:last-child > div > span:last-child {
+      max-width: 13rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     .maplibregl-popup-content {
       background-color: #fef3c7 !important;
       border: 0 !important;
@@ -565,7 +578,7 @@
   <!-- Panel analítico cross-filtrado: secundario frente al mapa -->
   <aside
     id="dashboard-panel"
-    class="fixed bottom-10 right-3 z-10 w-[min(48rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] rounded-[26px]"
+    class="fixed bottom-10 right-3 z-10 w-[min(26rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] rounded-[26px]"
     aria-busy="false"
   >
     <div class="flex items-center justify-between gap-2 px-4 py-2.5">
@@ -597,12 +610,12 @@
         </button>
       </div>
     </div>
-    <div id="dashboard-charts" class="grid max-h-[calc(100vh-7rem)] grid-cols-1 gap-2 overflow-y-auto px-3.5 pb-3.5 sm:grid-cols-3">
+    <div id="dashboard-charts" class="grid max-h-[calc(100dvh-8rem)] grid-cols-1 gap-2 overflow-y-auto px-3.5 pb-3.5">
       <div class="chart-card">
         <p class="mb-1 truncate text-[10px] font-extrabold uppercase tracking-wide">
           Humedales por región (ha)
         </p>
-        <div class="relative h-56">
+        <div class="relative h-44">
           <canvas id="chart-humedales-region" role="img" aria-label="Superficie de humedales por región"></canvas>
           <p class="chart-empty absolute inset-0 hidden place-items-center text-[11px] font-semibold">
             Sin datos para el filtro actual
@@ -613,7 +626,7 @@
         <p class="mb-1 truncate text-[10px] font-extrabold uppercase tracking-wide">
           Establecimientos por rubro
         </p>
-        <div class="relative h-56">
+        <div class="relative h-44">
           <canvas id="chart-sinader-rubro" role="img" aria-label="Establecimientos por rubro"></canvas>
           <p class="chart-empty absolute inset-0 hidden place-items-center text-[11px] font-semibold">
             Sin datos para el filtro actual
@@ -624,7 +637,7 @@
         <p class="mb-1 truncate text-[10px] font-extrabold uppercase tracking-wide">
           Tonelaje por tratamiento
         </p>
-        <div class="relative h-56">
+        <div class="relative h-44">
           <canvas id="chart-sinader-tratamiento" role="img" aria-label="Toneladas por tratamiento principal"></canvas>
           <p class="chart-empty absolute inset-0 hidden place-items-center text-[11px] font-semibold">
             Sin datos para el filtro actual
@@ -637,10 +650,10 @@
   <!-- Leyenda de simbología por tipo de proceso -->
   <div
     id="process-legend"
-    class="fixed bottom-3 left-3 z-10 rounded-[26px] px-4 py-3"
+    class="fixed bottom-3 left-3 z-10 max-w-[min(21rem,calc(100vw-1.5rem))] rounded-[26px] px-4 py-3"
   >
     <p class="mb-2 text-[11px] font-extrabold uppercase tracking-wide text-slate-700">
-      Tipo de proceso
+      Leyenda de colores
     </p>
     <div class="flex flex-col gap-1.5 text-[11px] font-bold text-slate-800">
       <div class="flex items-center gap-2">
@@ -696,6 +709,30 @@
         }
       ];
 
+      // Paleta compartida por el mapa, la leyenda y el gráfico de rubros.
+      // Así un color significa lo mismo en los tres sitios.
+      const RUBRO_COLORS = {
+        "Otras actividades": "#94a3b8",
+        "Comercio minorista": "#3b82f6",
+        "Otras industrias manufactureras": "#8b5cf6",
+        "Pesca y acuicultura": "#06b6d4",
+        "Construcción": "#f97316",
+        "Producción agropecuaria": "#22c55e",
+        "Comercio mayorista": "#eab308",
+        "Ventas y mantención de vehículos automotores": "#ec4899",
+        "Industria química, de plástico y caucho": "#ef4444",
+        "Captación, tratamiento y distribución de agua": "#14b8a6",
+        "Otras centrales de generación eléctrica": "#6366f1",
+        "Minería": "#a16207",
+        "Industria de la madera y silvicultura": "#84cc16",
+        "Industria del papel y celulosa": "#0ea5e9",
+        "Gestores de residuos": "#d946ef",
+        "Plantas de tratamiento de aguas servidas": "#f43f5e",
+        "Termoeléctricas": "#64748b",
+        "Producción de cemento, cal y yeso": "#ca8a04",
+        "Refinería de petróleo": "#7c3aed"
+      };
+
       /**
        * Simbología por id de capa: colores, leyenda y campos de popup.
        * No se acopla a la carga ni al origen de los datos.
@@ -721,19 +758,9 @@
         },
         "sinader-establecimientos": {
           color: "#a855f7",
-          colorProperty: "rol_establecimiento",
-          colorMap: {
-            "Generador Industrial": "#a855f7",
-            "Generador Municipal": "#10b981",
-            "I.R.A.R.": "#f97316",
-            "Destinatario Final": "#ec4899"
-          },
-          legend: [
-            { label: "Generador Industrial", color: "#a855f7" },
-            { label: "Generador Municipal", color: "#10b981" },
-            { label: "I.R.A.R.", color: "#f97316" },
-            { label: "Destinatario Final", color: "#ec4899" }
-          ],
+          colorProperty: "rubro",
+          colorMap: RUBRO_COLORS,
+          legend: Object.entries(RUBRO_COLORS).map(([label, color]) => ({ label, color })),
           popupFields: [
             { role: "title", key: "nombre_establecimiento" },
             { role: "subtitle", key: "razon_social" },
@@ -1652,6 +1679,7 @@
         "Recepción y Almacenamiento": "#0ea5e9"
       };
       const SELECTED_COLOR = "#4338ca";
+      const AGGREGATED_COLOR = "#111827";
       const numberFormatter = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 2 });
       const compactFormatter = new Intl.NumberFormat("es-CL", {
         notation: "compact",
@@ -1858,6 +1886,10 @@
           const selected = filters[spec.filterKey];
           dataset.backgroundColor = rows.map((row) => {
             if (row.label === selected) return SELECTED_COLOR;
+            if (row.label === "Otros") return AGGREGATED_COLOR;
+            if (spec.id === "sinader-rubro") {
+              return RUBRO_COLORS[row.label] || CATEGORY_FALLBACK_COLOR;
+            }
             if (spec.id === "sinader-tratamiento") {
               return TREATMENT_COLORS[row.label] || CATEGORY_FALLBACK_COLOR;
             }
