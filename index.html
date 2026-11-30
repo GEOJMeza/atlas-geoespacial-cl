@@ -1229,13 +1229,26 @@
           entry.status = "error";
         }
 
-        mountLayerOnMap(entry);
+        ensureLayerMounted(entry);
         syncMapFilters(getFilterSnapshot());
         renderLayerList();
         renderExportControls();
         renderBufferControls();
         initDashboard();
         refreshCharts(getFilterSnapshot());
+      }
+
+      // El estilo puede seguir estabilizándose justo después de cargar la
+      // primera capa. Si esa capa no llegó a montarse, se reintenta cuando el
+      // mapa queda quieto (evento "idle"). El reintento es acotado e idempotente.
+      function ensureLayerMounted(entry) {
+        if (!entry || entry.status !== "ready" || !entry.data) return;
+        if (entry.sublayerIds.length && map.getLayer(entry.sublayerIds[0])) return;
+        mountLayerOnMap(entry);
+        if (!map.getLayer(`${entry.config.id}-fill`) && (entry._mountRetries || 0) < 6) {
+          entry._mountRetries = (entry._mountRetries || 0) + 1;
+          map.once("idle", () => ensureLayerMounted(entry));
+        }
       }
 
       function mountLayerOnMap(entry) {
@@ -2072,10 +2085,18 @@
         }
         // Re-monta las capas si el estilo cambió (ej. tras activar un fallback)
         for (const entry of state.layers.values()) {
-          mountLayerOnMap(entry);
+          ensureLayerMounted(entry);
         }
         syncMapFilters(getFilterSnapshot());
         mountBufferLayerOnMap();
+      });
+
+      // Red de seguridad: cada vez que el mapa se estabiliza se comprueba que
+      // todas las capas listas estén efectivamente dibujadas.
+      map.on("idle", () => {
+        for (const entry of state.layers.values()) {
+          ensureLayerMounted(entry);
+        }
       });
 
       map.on("load", () => {
