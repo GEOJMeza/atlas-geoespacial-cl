@@ -1,0 +1,21 @@
+# Archivos del sistema operativo
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Archivos temporales y de respaldo
+*.tmp
+*.bak
+*.log
+
+# Carpetas de editores
+.vscode/
+.idea/
+
+# Dependencias o compilation (este proyecto no las necesita)
+node_modules/
+dist/
+build/
+
+# Archivo pesado de origen: el visor usa los GeoJSON y .data.js derivados
+gi-sinader-2024-ckan (1).xlsx

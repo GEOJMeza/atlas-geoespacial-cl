@@ -1,0 +1,2093 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Visor Geoespacial</title>
+
+  <!-- Tailwind CSS vía CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- MapLibre GL JS (versión fijada) -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+  />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+
+  <!-- Claymorphism: pasteles independientes, radios sobredimensionados, doble sombra interior + sombra exterior -->
+  <style>
+    :root {
+      --clay-bg: #eef2ff;
+      --clay-ink: #0f172a;
+      --clay-muted: #334155;
+      --clay-focus: #4f46e5;
+    }
+
+    body {
+      font-family: "Nunito", "Quicksand", "Segoe UI Rounded", "Trebuchet MS", system-ui, -apple-system, sans-serif;
+      background-color: var(--clay-bg);
+      color: var(--clay-ink);
+    }
+
+    /* Paneles flotantes con colores pastel independientes y receta clay */
+    #layer-panel {
+      background-color: #e0f2fe !important;
+      border: 0 !important;
+      border-radius: 26px !important;
+      box-shadow:
+        0 24px 40px rgba(14, 116, 144, 0.18),
+        inset 0 -8px 16px rgba(14, 116, 144, 0.16),
+        inset 0 8px 16px rgba(255, 255, 255, 0.72) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      color: var(--clay-ink);
+    }
+
+    #process-legend {
+      background-color: #dcfce7 !important;
+      border: 0 !important;
+      border-radius: 26px !important;
+      box-shadow:
+        0 24px 40px rgba(21, 128, 61, 0.18),
+        inset 0 -8px 16px rgba(21, 128, 61, 0.16),
+        inset 0 8px 16px rgba(255, 255, 255, 0.72) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      color: var(--clay-ink);
+    }
+
+    .maplibregl-popup-content {
+      background-color: #fef3c7 !important;
+      border: 0 !important;
+      border-radius: 26px !important;
+      box-shadow:
+        0 24px 40px rgba(180, 83, 9, 0.18),
+        inset 0 -8px 16px rgba(180, 83, 9, 0.15),
+        inset 0 8px 16px rgba(255, 255, 255, 0.75) !important;
+      color: var(--clay-ink);
+    }
+
+    .maplibregl-ctrl-group {
+      background-color: #e0e7ff !important;
+      border: 0 !important;
+      border-radius: 22px !important;
+      box-shadow:
+        0 18px 32px rgba(67, 56, 202, 0.18),
+        inset 0 -6px 12px rgba(67, 56, 202, 0.14),
+        inset 0 6px 12px rgba(255, 255, 255, 0.72) !important;
+      overflow: hidden;
+    }
+
+    .maplibregl-ctrl-attrib {
+      background-color: #fce7f3 !important;
+      border: 0 !important;
+      border-radius: 22px !important;
+      padding: 3px 12px !important;
+      box-shadow:
+        0 14px 24px rgba(190, 24, 93, 0.14),
+        inset 0 -4px 10px rgba(190, 24, 93, 0.12),
+        inset 0 4px 10px rgba(255, 255, 255, 0.72) !important;
+      color: var(--clay-muted);
+    }
+
+    #layer-panel > div:first-child {
+      border-bottom: 2px solid rgba(14, 116, 144, 0.12) !important;
+    }
+
+    /* Botón toggle: durazno pastel, radio amplio y sombras clay que se profundizan */
+    #toggle-panel-btn {
+      background-color: #ffedd5;
+      border: 0;
+      border-radius: 22px;
+      box-shadow:
+        0 10px 18px rgba(194, 65, 12, 0.16),
+        inset 0 -5px 10px rgba(194, 65, 12, 0.16),
+        inset 0 5px 10px rgba(255, 255, 255, 0.75) !important;
+      color: var(--clay-ink);
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+    }
+
+    #toggle-panel-btn:hover {
+      background-color: #fed7aa;
+      box-shadow:
+        0 12px 22px rgba(194, 65, 12, 0.2),
+        inset 0 -7px 14px rgba(194, 65, 12, 0.22),
+        inset 0 7px 14px rgba(255, 255, 255, 0.65) !important;
+    }
+
+    #toggle-panel-btn:active {
+      transform: translateY(1px);
+      box-shadow:
+        0 6px 12px rgba(194, 65, 12, 0.14),
+        inset 0 -10px 18px rgba(194, 65, 12, 0.28),
+        inset 0 10px 18px rgba(255, 255, 255, 0.5) !important;
+    }
+
+    /* Nodos generados por JS: filas lavanda pastel con receta clay */
+    #layer-list > label {
+      background-color: #ede9fe;
+      border: 0 !important;
+      border-radius: 20px !important;
+      box-shadow:
+        0 12px 20px rgba(109, 40, 217, 0.14),
+        inset 0 -6px 12px rgba(109, 40, 217, 0.15),
+        inset 0 6px 12px rgba(255, 255, 255, 0.75) !important;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+    }
+
+    #layer-list > label:hover {
+      background-color: #ddd6fe;
+      box-shadow:
+        0 14px 24px rgba(109, 40, 217, 0.18),
+        inset 0 -8px 14px rgba(109, 40, 217, 0.22),
+        inset 0 8px 14px rgba(255, 255, 255, 0.65) !important;
+    }
+
+    #layer-list > label:active {
+      transform: translateY(1px);
+      box-shadow:
+        0 6px 12px rgba(109, 40, 217, 0.12),
+        inset 0 -10px 18px rgba(109, 40, 217, 0.28),
+        inset 0 10px 18px rgba(255, 255, 255, 0.52) !important;
+    }
+
+    #layer-list > label > div:first-child > span:first-child,
+    #process-legend span.shrink-0 {
+      border-radius: 9999px !important;
+      box-shadow:
+        0 4px 8px rgba(15, 23, 42, 0.16),
+        inset 0 -3px 5px rgba(15, 23, 42, 0.18),
+        inset 0 3px 5px rgba(255, 255, 255, 0.72);
+    }
+
+    #layer-list input[type="checkbox"] {
+      accent-color: #4f46e5;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    /* Contraste >= 4.5:1 sobre rellenos pastel */
+    #layer-list .text-slate-400,
+    #layer-list .text-slate-500,
+    #basemap-status,
+    #process-legend p,
+    #process-legend span,
+    .maplibregl-popup-content p.text-slate-500,
+    .maplibregl-popup-content p.text-slate-600 {
+      color: var(--clay-muted) !important;
+    }
+
+    #layer-list .text-slate-800,
+    .maplibregl-popup-content p.text-slate-900,
+    .maplibregl-popup-content p.text-slate-800 {
+      color: var(--clay-ink) !important;
+      font-weight: 700;
+    }
+
+    #layer-list .text-rose-600 {
+      color: #b91c1c !important;
+      font-weight: 700;
+    }
+
+    .maplibregl-popup-content .inline-flex {
+      background-color: #dbeafe !important;
+      border: 0 !important;
+      border-radius: 18px !important;
+      color: #1e3a8a !important;
+      font-weight: 700;
+      box-shadow:
+        0 6px 12px rgba(30, 64, 175, 0.12),
+        inset 0 -4px 8px rgba(30, 64, 175, 0.12),
+        inset 0 4px 8px rgba(255, 255, 255, 0.75) !important;
+    }
+
+    .maplibregl-popup-close-button {
+      top: 10px;
+      right: 10px;
+      width: 26px;
+      height: 26px;
+      border: 0;
+      border-radius: 9999px;
+      background-color: #fecdd3;
+      color: var(--clay-ink);
+      font-weight: 800;
+      box-shadow:
+        0 6px 12px rgba(190, 18, 60, 0.16),
+        inset 0 -4px 8px rgba(190, 18, 60, 0.16),
+        inset 0 4px 8px rgba(255, 255, 255, 0.75) !important;
+      cursor: pointer;
+    }
+
+    .maplibregl-popup-close-button:hover {
+      background-color: #fda4af;
+      box-shadow:
+        0 8px 14px rgba(190, 18, 60, 0.2),
+        inset 0 -6px 10px rgba(190, 18, 60, 0.24),
+        inset 0 6px 10px rgba(255, 255, 255, 0.65) !important;
+    }
+
+    .maplibregl-popup-close-button:active {
+      box-shadow:
+        0 3px 6px rgba(190, 18, 60, 0.14),
+        inset 0 -8px 12px rgba(190, 18, 60, 0.28),
+        inset 0 8px 12px rgba(255, 255, 255, 0.5) !important;
+    }
+
+    .maplibregl-ctrl-group button {
+      background-color: #e0e7ff;
+      border: 0;
+      border-bottom: 1px solid rgba(67, 56, 202, 0.12);
+      color: var(--clay-ink);
+      cursor: pointer;
+    }
+
+    .maplibregl-ctrl-group button:last-child {
+      border-bottom: 0;
+    }
+
+    .maplibregl-ctrl-group button:hover {
+      background-color: #c7d2fe;
+      box-shadow:
+        inset 0 -5px 10px rgba(67, 56, 202, 0.18),
+        inset 0 5px 10px rgba(255, 255, 255, 0.65) !important;
+    }
+
+    .maplibregl-ctrl-group button:active {
+      box-shadow:
+        inset 0 -7px 12px rgba(67, 56, 202, 0.24),
+        inset 0 7px 12px rgba(255, 255, 255, 0.5) !important;
+    }
+
+    .maplibregl-ctrl-attrib a {
+      color: #3730a3;
+      font-weight: 700;
+    }
+
+    /* Anillos de foco visibles */
+    #toggle-panel-btn:focus-visible,
+    #layer-list label:focus-within,
+    #layer-list input[type="checkbox"]:focus-visible,
+    .maplibregl-popup-close-button:focus-visible,
+    .maplibregl-ctrl-group button:focus-visible,
+    .maplibregl-ctrl-attrib a:focus-visible {
+      outline: 3px solid var(--clay-focus);
+      outline-offset: 3px;
+    }
+
+    /* Exportación filtrada: pastel propio con la misma receta clay */
+    #export-panel {
+      margin-top: 0.75rem;
+      padding-top: 0.75rem;
+      border-top: 2px solid rgba(180, 83, 9, 0.12);
+    }
+
+    #export-status {
+      color: var(--clay-muted) !important;
+    }
+
+    #export-panel button {
+      border: 0;
+      border-radius: 18px;
+      background-color: #fae8ff;
+      color: var(--clay-ink);
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+      box-shadow:
+        0 10px 18px rgba(162, 28, 175, 0.16),
+        inset 0 -5px 10px rgba(162, 28, 175, 0.14),
+        inset 0 5px 10px rgba(255, 255, 255, 0.75) !important;
+    }
+
+    #export-panel button:hover:not(:disabled) {
+      background-color: #f5d0fe;
+      box-shadow:
+        0 12px 22px rgba(162, 28, 175, 0.2),
+        inset 0 -7px 14px rgba(162, 28, 175, 0.22),
+        inset 0 7px 14px rgba(255, 255, 255, 0.65) !important;
+    }
+
+    #export-panel button:active:not(:disabled) {
+      transform: translateY(1px);
+      box-shadow:
+        0 6px 12px rgba(162, 28, 175, 0.14),
+        inset 0 -10px 18px rgba(162, 28, 175, 0.28),
+        inset 0 10px 18px rgba(255, 255, 255, 0.5) !important;
+    }
+
+    #export-panel button:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+      box-shadow: 0 6px 12px rgba(15, 23, 42, 0.08) !important;
+    }
+
+    #export-panel button:focus-visible,
+    #buffer-panel button:focus-visible,
+    #buffer-panel input:focus-visible,
+    #buffer-panel select:focus-visible {
+      outline: 3px solid var(--clay-focus);
+      outline-offset: 3px;
+    }
+
+    /* Panel de análisis de buffer (Claymorphism) */
+    #buffer-panel {
+      margin-top: 0.25rem;
+      border-top: 2px solid rgba(14, 116, 144, 0.12);
+    }
+
+    #buffer-status {
+      color: var(--clay-muted) !important;
+    }
+
+    #buffer-panel input[type="number"],
+    #buffer-panel select {
+      background-color: #ffffff;
+      border: 0;
+      border-radius: 14px;
+      color: var(--clay-ink);
+      font-weight: 700;
+      box-shadow:
+        inset 0 2px 6px rgba(15, 23, 42, 0.12),
+        0 2px 6px rgba(255, 255, 255, 0.8);
+    }
+
+    #buffer-panel button {
+      border: 0;
+      border-radius: 18px;
+      background-color: #cffafe;
+      color: var(--clay-ink);
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+      box-shadow:
+        0 10px 18px rgba(8, 145, 178, 0.16),
+        inset 0 -5px 10px rgba(8, 145, 178, 0.14),
+        inset 0 5px 10px rgba(255, 255, 255, 0.75) !important;
+    }
+
+    #buffer-panel button:hover:not(:disabled) {
+      background-color: #a5f3fc;
+      box-shadow:
+        0 12px 22px rgba(8, 145, 178, 0.2),
+        inset 0 -7px 14px rgba(8, 145, 178, 0.22),
+        inset 0 7px 14px rgba(255, 255, 255, 0.65) !important;
+    }
+
+    #buffer-panel button:active:not(:disabled) {
+      transform: translateY(1px);
+      box-shadow:
+        0 6px 12px rgba(8, 145, 178, 0.14),
+        inset 0 -10px 18px rgba(8, 145, 178, 0.28),
+        inset 0 10px 18px rgba(255, 255, 255, 0.5) !important;
+    }
+
+    #buffer-panel button:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+      box-shadow: 0 6px 12px rgba(15, 23, 42, 0.08) !important;
+    }
+
+    /* Panel analítico: pastel violeta, subordinado al mapa */
+    #dashboard-panel {
+      background-color: #ede9fe !important;
+      border: 0 !important;
+      border-radius: 26px !important;
+      box-shadow:
+        0 20px 36px rgba(91, 33, 182, 0.18),
+        inset 0 -8px 16px rgba(91, 33, 182, 0.14),
+        inset 0 8px 16px rgba(255, 255, 255, 0.72) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      color: var(--clay-ink);
+    }
+
+    #chart-status {
+      color: var(--clay-muted) !important;
+    }
+
+    #toggle-dashboard-btn,
+    #reset-filters-btn {
+      border: 0;
+      border-radius: 18px;
+      background-color: #ddd6fe;
+      color: var(--clay-ink);
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow:
+        0 10px 18px rgba(109, 40, 217, 0.16),
+        inset 0 -5px 10px rgba(109, 40, 217, 0.14),
+        inset 0 5px 10px rgba(255, 255, 255, 0.75) !important;
+    }
+
+    #toggle-dashboard-btn:hover:not(:disabled),
+    #reset-filters-btn:hover:not(:disabled) {
+      background-color: #c4b5fd;
+    }
+
+    #reset-filters-btn:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+      box-shadow: 0 6px 12px rgba(15, 23, 42, 0.08) !important;
+    }
+
+    #toggle-dashboard-btn:focus-visible,
+    #reset-filters-btn:focus-visible {
+      outline: 3px solid var(--clay-focus);
+      outline-offset: 3px;
+    }
+
+    .chart-card {
+      background-color: #ffffff;
+      border-radius: 20px;
+      padding: 0.5rem 0.5rem 0.35rem;
+      box-shadow:
+        inset 0 -5px 10px rgba(109, 40, 217, 0.1),
+        inset 0 5px 10px rgba(255, 255, 255, 0.85);
+    }
+
+    .chart-card p {
+      color: var(--clay-muted) !important;
+    }
+
+    .chart-empty {
+      color: var(--clay-muted) !important;
+    }
+  </style>
+</head>
+<body class="m-0 p-0 h-dvh w-screen overflow-hidden bg-indigo-50 font-sans text-slate-900">
+  <!-- Contenedor principal del mapa -->
+  <div id="map" class="h-full w-full"></div>
+
+  <!-- Panel flotante de capas (KISS) -->
+  <aside
+    id="layer-panel"
+    class="fixed top-3 left-3 z-10 w-72 max-w-[calc(100vw-4.5rem)] max-h-[calc(100dvh-9rem)] overflow-y-auto rounded-[26px]"
+  >
+    <div class="flex items-center justify-between px-4 py-3.5">
+      <div>
+        <h1 class="text-sm font-extrabold tracking-tight text-slate-900">Visor Geoespacial</h1>
+        <p id="basemap-status" class="text-[11px] font-semibold text-slate-700">Cargando mapa base...</p>
+      </div>
+      <button
+        id="toggle-panel-btn"
+        type="button"
+        aria-expanded="true"
+        aria-controls="layer-list-wrapper"
+        class="rounded-[22px] px-3.5 py-1.5 text-xs font-extrabold"
+      >
+        Ocultar
+      </button>
+    </div>
+
+    <div id="layer-list-wrapper" class="max-h-72 overflow-y-auto px-3.5 py-3">
+      <div id="layer-list" class="space-y-2.5 text-sm"></div>
+    </div>
+
+    <div id="export-panel" class="px-3.5 py-3" aria-busy="false">
+      <p class="text-[11px] font-extrabold uppercase tracking-wide text-slate-700">
+        Exportar filtrados
+      </p>
+      <p id="export-status" class="mt-1 text-[10px] font-semibold text-slate-500">
+        Sin resultados para exportar
+      </p>
+      <div class="mt-2 grid grid-cols-2 gap-2">
+        <button
+          id="export-geojson-btn"
+          type="button"
+          class="px-2 py-2 text-[11px] font-extrabold"
+          disabled
+        >
+          GeoJSON
+        </button>
+        <button
+          id="export-shp-btn"
+          type="button"
+          class="px-2 py-2 text-[11px] font-extrabold"
+          disabled
+        >
+          Shapefile (.zip)
+        </button>
+      </div>
+    </div>
+
+    <div id="buffer-panel" class="px-3.5 py-3" aria-busy="false">
+      <p class="text-[11px] font-extrabold uppercase tracking-wide text-slate-700">
+        Análisis de buffer
+      </p>
+      <div class="mt-2 grid grid-cols-2 gap-2">
+        <label class="flex flex-col gap-1 text-[10px] font-bold text-slate-700">
+          <span>Distancia (m)</span>
+          <input
+            id="buffer-distance-input"
+            type="number"
+            min="1"
+            step="50"
+            value="500"
+            class="w-full px-2.5 py-1.5 text-xs"
+          />
+        </label>
+        <label class="flex flex-col gap-1 text-[10px] font-bold text-slate-700">
+          <span>Alcance</span>
+          <select id="buffer-scope-select" class="w-full px-2 py-1.5 text-[11px]">
+            <option value="filtered">Filtradas</option>
+            <option value="all">Todas</option>
+          </select>
+        </label>
+      </div>
+      <label class="mt-2 flex items-center gap-2 text-[11px] font-bold text-slate-800 cursor-pointer">
+        <input id="buffer-dissolve-checkbox" type="checkbox" class="h-4 w-4 rounded accent-indigo-600" />
+        <span>Aplicar dissolve</span>
+      </label>
+      <p id="buffer-status" class="mt-1.5 text-[10px] font-semibold text-slate-600" aria-live="polite">
+        Ingresa distancia en metros
+      </p>
+      <div class="mt-2 grid grid-cols-2 gap-2">
+        <button id="run-buffer-btn" type="button" class="px-2 py-2 text-[11px] font-extrabold">
+          Generar buffer
+        </button>
+        <button id="clear-buffer-btn" type="button" class="px-2 py-2 text-[11px] font-extrabold" disabled>
+          Limpiar
+        </button>
+      </div>
+      <button
+        id="export-buffer-btn"
+        type="button"
+        class="mt-2 w-full px-2 py-2 text-[11px] font-extrabold"
+        disabled
+      >
+        Exportar buffer (.geojson)
+      </button>
+    </div>
+  </aside>
+
+  <!-- Panel analítico cross-filtrado: secundario frente al mapa -->
+  <aside
+    id="dashboard-panel"
+    class="fixed bottom-10 right-3 z-10 w-[min(48rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] rounded-[26px]"
+    aria-busy="false"
+  >
+    <div class="flex items-center justify-between gap-2 px-4 py-2.5">
+      <div>
+        <p class="text-[11px] font-extrabold uppercase tracking-wide text-slate-700">
+          Panel analítico
+        </p>
+        <p id="chart-status" class="text-[10px] font-semibold text-slate-600" aria-live="polite">
+          Cargando datos…
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          id="reset-filters-btn"
+          type="button"
+          class="px-3 py-1.5 text-[11px] font-extrabold"
+          disabled
+        >
+          Restablecer filtros
+        </button>
+        <button
+          id="toggle-dashboard-btn"
+          type="button"
+          aria-expanded="true"
+          aria-controls="dashboard-charts"
+          class="px-3 py-1.5 text-[11px] font-extrabold"
+        >
+          Ocultar
+        </button>
+      </div>
+    </div>
+    <div id="dashboard-charts" class="grid grid-cols-1 gap-2 px-3.5 pb-3.5 md:grid-cols-3">
+      <div class="chart-card">
+        <p class="mb-1 truncate text-[10px] font-extrabold uppercase tracking-wide">
+          Humedales por región (ha)
+        </p>
+        <div class="relative h-56">
+          <canvas id="chart-humedales-region" role="img" aria-label="Superficie de humedales por región"></canvas>
+          <p class="chart-empty absolute inset-0 hidden place-items-center text-[11px] font-semibold">
+            Sin datos para el filtro actual
+          </p>
+        </div>
+      </div>
+      <div class="chart-card">
+        <p class="mb-1 truncate text-[10px] font-extrabold uppercase tracking-wide">
+          Establecimientos por rubro
+        </p>
+        <div class="relative h-56">
+          <canvas id="chart-sinader-rubro" role="img" aria-label="Establecimientos por rubro"></canvas>
+          <p class="chart-empty absolute inset-0 hidden place-items-center text-[11px] font-semibold">
+            Sin datos para el filtro actual
+          </p>
+        </div>
+      </div>
+      <div class="chart-card">
+        <p class="mb-1 truncate text-[10px] font-extrabold uppercase tracking-wide">
+          Tonelaje por tratamiento
+        </p>
+        <div class="relative h-56">
+          <canvas id="chart-sinader-tratamiento" role="img" aria-label="Toneladas por tratamiento principal"></canvas>
+          <p class="chart-empty absolute inset-0 hidden place-items-center text-[11px] font-semibold">
+            Sin datos para el filtro actual
+          </p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Leyenda de simbología por tipo de proceso -->
+  <div
+    id="process-legend"
+    class="fixed bottom-3 left-3 z-10 rounded-[26px] px-4 py-3"
+  >
+    <p class="mb-2 text-[11px] font-extrabold uppercase tracking-wide text-slate-700">
+      Tipo de proceso
+    </p>
+    <div class="flex flex-col gap-1.5 text-[11px] font-bold text-slate-800">
+      <div class="flex items-center gap-2">
+        <span class="h-3.5 w-3.5 shrink-0 rounded-full" style="background-color: #22d3ee"></span>
+        <span>Municipal</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="h-3.5 w-3.5 shrink-0 rounded-full" style="background-color: #fbbf24"></span>
+        <span>de Oficio</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Datos disponibles sin fetch (funciona también con file://) -->
+  <script src="./Humedales_Urbanos.data.js"></script>
+  <script src="./SINADER_Establecimientos.data.js"></script>
+
+  <!-- Dependencias client-side fijadas: Shapefile ZIP, Turf.js y Chart.js -->
+  <script src="https://unpkg.com/@mapbox/shp-write@0.4.3/shpwrite.js"></script>
+  <script src="https://unpkg.com/@turf/turf@7.4.0/turf.min.js"></script>
+  <script src="https://unpkg.com/chart.js@4.4.7/dist/chart.umd.js"></script>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /**
+       * Catálogo declarativo de datasets espaciales (solo datos).
+       * La simbología de cada capa vive en SYMBOLOGY_CONFIG, indexada por id.
+       * Para agregar capas en el futuro, añade objetos con esta estructura:
+       * {
+       *   id: "mi-capa",
+       *   name: "Mi Capa",
+       *   url: "./data/mi-capa.geojson",
+       *   visible: true,
+       *   dataGlobal: "MIS_DATOS" // opcional, evita fetch (file://)
+       * }
+       */
+      const LAYERS_CONFIG = [
+        {
+          id: "humedales-urbanos",
+          name: "Humedales Urbanos",
+          url: "./Humedales_Urbanos.geojson",
+          visible: true,
+          dataGlobal: "HUMEDALES_GEOJSON"
+        },
+        {
+          id: "sinader-establecimientos",
+          name: "Establecimientos SINADER 2024",
+          url: "./SINADER_Establecimientos.geojson",
+          visible: true,
+          dataGlobal: "SINADER_GEOJSON"
+        }
+      ];
+
+      /**
+       * Simbología por id de capa: colores, leyenda y campos de popup.
+       * No se acopla a la carga ni al origen de los datos.
+       */
+      const SYMBOLOGY_CONFIG = {
+        "humedales-urbanos": {
+          color: "#22d3ee",
+          colorProperty: "proceso_humedal_urbano",
+          colorMap: {
+            Municipal: "#22d3ee",
+            "de Oficio": "#fbbf24"
+          },
+          legend: [
+            { label: "Municipal", color: "#22d3ee" },
+            { label: "de Oficio", color: "#fbbf24" }
+          ],
+          popupFields: [
+            { role: "title", key: "nombre_humedal" },
+            { role: "location", keys: ["comuna", "region"] },
+            { role: "area", key: "ha" },
+            { role: "badge", key: "proceso_humedal_urbano" }
+          ]
+        },
+        "sinader-establecimientos": {
+          color: "#a855f7",
+          colorProperty: "rol_establecimiento",
+          colorMap: {
+            "Generador Industrial": "#a855f7",
+            "Generador Municipal": "#10b981",
+            "I.R.A.R.": "#f97316",
+            "Destinatario Final": "#ec4899"
+          },
+          legend: [
+            { label: "Generador Industrial", color: "#a855f7" },
+            { label: "Generador Municipal", color: "#10b981" },
+            { label: "I.R.A.R.", color: "#f97316" },
+            { label: "Destinatario Final", color: "#ec4899" }
+          ],
+          popupFields: [
+            { role: "title", key: "nombre_establecimiento" },
+            { role: "subtitle", key: "razon_social" },
+            { role: "location", keys: ["comuna", "region"] },
+            { role: "tonnage", key: "toneladas_totales" },
+            { role: "badge", key: "rol_establecimiento" }
+          ]
+        }
+      };
+
+      // Color fijo para capas sin simbología declarada
+      const DEFAULT_LAYER_COLOR = "#2563eb";
+
+      // Color neutro para valores de categoría no declarados en colorMap
+      const CATEGORY_FALLBACK_COLOR = "#94a3b8";
+
+      // Definición única de los filtros de atributo: la usan el selector de
+      // features, el agregador de gráficos y el generador de expresiones MapLibre.
+      const FILTER_FIELDS = {
+        region: { property: "region", normalized: true },
+        rubro: { property: "rubro", normalized: false },
+        tratamiento: { property: "tratamiento_principal", normalized: false }
+      };
+
+      // Los dos datasets nombran distinto las mismas regiones. Se normaliza
+      // al vuelo, sin mutar las features originales ni los archivos de datos.
+      const REGION_ALIASES = {
+        "Aysén del Gral. Carlos Ibañez del Campo": "Aysén del General Carlos Ibáñez del Campo",
+        "Libertador Gral. Bernardo O'Higgins": "Libertador General Bernardo O'Higgins"
+      };
+
+      function normalizeRegion(value) {
+        if (value == null) return value;
+        return REGION_ALIASES[value] || value;
+      }
+
+      function regionSourceValues(label) {
+        const values = [label];
+        for (const [alias, canonical] of Object.entries(REGION_ALIASES)) {
+          if (canonical === label) values.push(alias);
+        }
+        return values;
+      }
+
+      const INITIAL_VIEW = {
+        center: [-71.5430, -35.6751],
+        zoom: 4
+      };
+
+      // Mapa base principal (vectorial oscuro, sin API key)
+      const PRIMARY_STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
+
+      // Fallback 1: Raster OSM estándar
+      const RASTER_FALLBACK_STYLE = {
+        version: 8,
+        sources: {
+          "osm-raster": {
+            type: "raster",
+            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+            tileSize: 256,
+            attribution: "&copy; OpenStreetMap contributors"
+          }
+        },
+        layers: [
+          {
+            id: "osm-raster-layer",
+            type: "raster",
+            source: "osm-raster"
+          }
+        ]
+      };
+
+      // Fallback 2: Lienzo neutro si no hay acceso a ningún mapa base
+      const BLANK_FALLBACK_STYLE = {
+        version: 8,
+        sources: {},
+        layers: [
+          {
+            id: "background-fallback",
+            type: "background",
+            paint: { "background-color": "#f1f5f9" }
+          }
+        ]
+      };
+
+      const state = {
+        styleTier: "primary", // "primary" | "raster" | "blank"
+        mapReady: false,
+        hasFittedBounds: false,
+        layers: new Map(), // id -> { config, data, sublayerIds, status }
+        bufferResult: null,
+        // Única fuente de verdad de filtros, compartida por mapa, gráficos,
+        // exportación y buffer. LAYERS_CONFIG visible solo se usa como semilla.
+        filters: {
+          visibleLayerIds: new Set(
+            LAYERS_CONFIG.filter((config) => config.visible !== false).map((config) => config.id)
+          ),
+          region: null,
+          rubro: null,
+          tratamiento: null
+        }
+      };
+
+      const statusEl = document.getElementById("basemap-status");
+      const layerListEl = document.getElementById("layer-list");
+      const layerListWrapperEl = document.getElementById("layer-list-wrapper");
+      const togglePanelBtn = document.getElementById("toggle-panel-btn");
+      const processLegendEl = document.getElementById("process-legend");
+      const exportPanelEl = document.getElementById("export-panel");
+      const exportStatusEl = document.getElementById("export-status");
+      const exportGeojsonBtn = document.getElementById("export-geojson-btn");
+      const exportShpBtn = document.getElementById("export-shp-btn");
+      const bufferPanelEl = document.getElementById("buffer-panel");
+      const bufferDistanceInput = document.getElementById("buffer-distance-input");
+      const bufferScopeSelect = document.getElementById("buffer-scope-select");
+      const bufferDissolveCheckbox = document.getElementById("buffer-dissolve-checkbox");
+      const bufferStatusEl = document.getElementById("buffer-status");
+      const runBufferBtn = document.getElementById("run-buffer-btn");
+      const clearBufferBtn = document.getElementById("clear-buffer-btn");
+      const exportBufferBtn = document.getElementById("export-buffer-btn");
+      const dashboardPanelEl = document.getElementById("dashboard-panel");
+      const dashboardChartsEl = document.getElementById("dashboard-charts");
+      const toggleDashboardBtn = document.getElementById("toggle-dashboard-btn");
+      const resetFiltersBtn = document.getElementById("reset-filters-btn");
+      const chartStatusEl = document.getElementById("chart-status");
+      let exportBusy = false;
+      let bufferBusy = false;
+      let chartsReady = false;
+      let dashboardInitialized = false;
+
+      togglePanelBtn.addEventListener("click", () => {
+        const isHidden = layerListWrapperEl.classList.toggle("hidden");
+        togglePanelBtn.textContent = isHidden ? "Capas" : "Ocultar";
+        togglePanelBtn.setAttribute("aria-expanded", String(!isHidden));
+      });
+
+      // ---------------------------------------------------------------------
+      // Estado de filtros compartido: un solo punto de mutación y una sola
+      // notificación para mapa, gráficos, exportación y buffer.
+      // ---------------------------------------------------------------------
+      const filterListeners = new Set();
+
+      function getFilterSnapshot() {
+        return {
+          visibleLayerIds: new Set(state.filters.visibleLayerIds),
+          region: state.filters.region,
+          rubro: state.filters.rubro,
+          tratamiento: state.filters.tratamiento
+        };
+      }
+
+      function onFiltersChange(listener) {
+        filterListeners.add(listener);
+      }
+
+      function applyFilters(patch) {
+        let changed = false;
+        if (Object.prototype.hasOwnProperty.call(patch, "visibleLayerIds")) {
+          const next = new Set(patch.visibleLayerIds);
+          const previous = state.filters.visibleLayerIds;
+          if (next.size !== previous.size || [...next].some((id) => !previous.has(id))) {
+            state.filters.visibleLayerIds = next;
+            changed = true;
+          }
+        }
+        for (const key of ["region", "rubro", "tratamiento"]) {
+          if (
+            Object.prototype.hasOwnProperty.call(patch, key) &&
+            patch[key] !== state.filters[key]
+          ) {
+            state.filters[key] = patch[key];
+            changed = true;
+          }
+        }
+        if (!changed) return;
+        const snapshot = getFilterSnapshot();
+        for (const listener of filterListeners) listener(snapshot);
+      }
+
+      function hasActiveFilters(snapshot) {
+        return (
+          snapshot.region != null ||
+          snapshot.rubro != null ||
+          snapshot.tratamiento != null ||
+          LAYERS_CONFIG.some((config) => !snapshot.visibleLayerIds.has(config.id))
+        );
+      }
+
+      function renderFilterResetControl(snapshot) {
+        resetFiltersBtn.disabled = !hasActiveFilters(snapshot);
+      }
+
+      function resetFilters() {
+        applyFilters({
+          visibleLayerIds: new Set(LAYERS_CONFIG.map((config) => config.id)),
+          region: null,
+          rubro: null,
+          tratamiento: null
+        });
+      }
+
+      resetFiltersBtn.addEventListener("click", resetFilters);
+
+      toggleDashboardBtn.addEventListener("click", () => {
+        const isHidden = dashboardChartsEl.classList.toggle("hidden");
+        toggleDashboardBtn.textContent = isHidden ? "Mostrar" : "Ocultar";
+        toggleDashboardBtn.setAttribute("aria-expanded", String(!isHidden));
+      });
+
+      function setBasemapStatus(text) {
+        statusEl.textContent = text;
+      }
+
+      // Inicialización del mapa
+      const map = new maplibregl.Map({
+        container: "map",
+        style: PRIMARY_STYLE_URL,
+        center: INITIAL_VIEW.center,
+        zoom: INITIAL_VIEW.zoom
+      });
+
+      // Controles nativos de Zoom In / Zoom Out / Brújula
+      map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-right");
+
+      // Popup de selección: solo atributos territoriales aprobados
+      const wetlandPopup = new maplibregl.Popup({
+        closeButton: true,
+        closeOnClick: false,
+        maxWidth: "20rem",
+        offset: 12
+      });
+      const haFormatter = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 2 });
+
+      function escapeHtml(value) {
+        const text = value == null || value === "" ? "—" : String(value);
+        return text.replace(/[&<>"']/g, (char) =>
+          ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]
+        );
+      }
+
+      function formatHa(value) {
+        const number = Number(value);
+        return Number.isFinite(number) ? `${haFormatter.format(number)} ha` : "—";
+      }
+
+      function formatTons(value) {
+        const number = Number(value);
+        return Number.isFinite(number) ? `${haFormatter.format(number)} t declaradas` : "—";
+      }
+
+      function getLayerIdFromSublayerId(sublayerId) {
+        return String(sublayerId || "").replace(/-(fill|line|circle)$/, "");
+      }
+
+      function buildPopupHtml(layerId, properties) {
+        const fields = SYMBOLOGY_CONFIG[layerId]?.popupFields || [];
+        if (fields.length === 0) return "";
+
+        const parts = [];
+        for (const field of fields) {
+          if (field.role === "title") {
+            parts.push(
+              `<p class="text-sm font-semibold text-slate-900">${escapeHtml(properties?.[field.key])}</p>`
+            );
+          } else if (field.role === "subtitle") {
+            parts.push(
+              `<p class="mt-0.5 text-[11px] font-medium text-slate-600">${escapeHtml(properties?.[field.key])}</p>`
+            );
+          } else if (field.role === "location") {
+            const values = (field.keys || []).map((key) => escapeHtml(properties?.[key]));
+            parts.push(
+              `<p class="mt-0.5 text-[11px] text-slate-500">${values.join(" · ")}</p>`
+            );
+          } else if (field.role === "area") {
+            parts.push(
+              `<p class="mt-2 text-xs font-medium text-slate-800">${formatHa(properties?.[field.key])}</p>`
+            );
+          } else if (field.role === "tonnage") {
+            parts.push(
+              `<p class="mt-2 text-xs font-medium text-slate-800">${formatTons(properties?.[field.key])}</p>`
+            );
+          } else if (field.role === "badge") {
+            parts.push(
+              `<p class="mt-1.5 inline-flex rounded-full bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600">${escapeHtml(properties?.[field.key])}</p>`
+            );
+          }
+        }
+
+        return `<div class="px-3.5 py-2.5">${parts.join("")}</div>`;
+      }
+
+      function getPopupLayerIds() {
+        const ids = [];
+        for (const config of LAYERS_CONFIG) {
+          for (const suffix of ["fill", "line", "circle"]) {
+            const layerId = `${config.id}-${suffix}`;
+            if (map.getLayer(layerId)) ids.push(layerId);
+          }
+        }
+        return ids;
+      }
+
+      // Un único manejador evita duplicados cuando el estilo cambia por fallback
+      map.on("click", (event) => {
+        const layerIds = getPopupLayerIds();
+        if (layerIds.length === 0) return;
+
+        const features = map.queryRenderedFeatures(event.point, { layers: layerIds });
+        if (features.length === 0) {
+          wetlandPopup.remove();
+          return;
+        }
+
+        const feature = features[0];
+        const layerId = getLayerIdFromSublayerId(feature.layer?.id);
+        if (!SYMBOLOGY_CONFIG[layerId]?.popupFields?.length) {
+          wetlandPopup.remove();
+          return;
+        }
+
+        wetlandPopup.remove();
+        wetlandPopup
+          .setLngLat(event.lngLat)
+          .setHTML(buildPopupHtml(layerId, feature.properties || {}))
+          .addTo(map);
+      });
+
+      // Fallback automático si falla el estilo principal
+      function switchToFallbackStyle(reason) {
+        if (state.styleTier === "primary") {
+          console.warn("Fallo mapa base principal, cambiando a OSM raster:", reason);
+          state.styleTier = "raster";
+          setBasemapStatus("Mapa base: OSM (respaldo)");
+          map.setStyle(RASTER_FALLBACK_STYLE);
+          return;
+        }
+        if (state.styleTier === "raster") {
+          console.warn("Fallo mapa base raster, cambiando a fondo neutro:", reason);
+          state.styleTier = "blank";
+          setBasemapStatus("Mapa base: sin conexión (solo datos)");
+          map.setStyle(BLANK_FALLBACK_STYLE);
+        }
+      }
+
+      map.on("error", (event) => {
+        const msg = event?.error?.message || "";
+        // Solo cambiamos de estilo si el error proviene de la carga del estilo/tiles base
+        if (!map.isStyleLoaded() || msg.includes("style") || msg.includes("Failed to fetch")) {
+          if (state.styleTier !== "blank") {
+            switchToFallbackStyle(msg || "error de red");
+          }
+        }
+      });
+
+      // Filtro de geometría base de cada subcapa. Se reutiliza al derivar los
+      // filtros de atributo para no sobrescribirlo con setFilter().
+      function geometryFilterFor(sublayerId) {
+        if (sublayerId.endsWith("-fill")) {
+          return ["==", ["geometry-type"], "Polygon"];
+        }
+        if (sublayerId.endsWith("-line")) {
+          return [
+            "any",
+            ["==", ["geometry-type"], "LineString"],
+            ["==", ["geometry-type"], "Polygon"]
+          ];
+        }
+        return ["==", ["geometry-type"], "Point"];
+      }
+
+      // Subcapas agnósticas a la geometría (soporta Point, LineString y Polygon en un mismo GeoJSON)
+      function addGeometryAgnosticLayers(layerId, sourceId, color, visible, colorExpression) {
+        const visibility = visible ? "visible" : "none";
+        const paintColor = colorExpression || color;
+        const sublayerIds = [
+          `${layerId}-fill`,
+          `${layerId}-line`,
+          `${layerId}-circle`
+        ];
+
+        map.addLayer({
+          id: `${layerId}-fill`,
+          type: "fill",
+          source: sourceId,
+          filter: geometryFilterFor(`${layerId}-fill`),
+          layout: { visibility },
+          paint: {
+            "fill-color": paintColor,
+            "fill-opacity": 0.3
+          }
+        });
+
+        map.addLayer({
+          id: `${layerId}-line`,
+          type: "line",
+          source: sourceId,
+          filter: geometryFilterFor(`${layerId}-line`),
+          layout: { visibility },
+          paint: {
+            "line-color": paintColor,
+            "line-width": 2
+          }
+        });
+
+        map.addLayer({
+          id: `${layerId}-circle`,
+          type: "circle",
+          source: sourceId,
+          filter: geometryFilterFor(`${layerId}-circle`),
+          layout: { visibility },
+          paint: {
+            "circle-radius": 5,
+            "circle-color": paintColor,
+            "circle-stroke-width": 1.5,
+            "circle-stroke-color": "#ffffff"
+          }
+        });
+
+        return sublayerIds;
+      }
+
+      // Expresión de color por categoría; sin mapeo se conserva el color fijo
+      function buildColorExpression(layerId) {
+        const { color = DEFAULT_LAYER_COLOR, colorProperty, colorMap } =
+          SYMBOLOGY_CONFIG[layerId] || {};
+        if (!colorProperty || !colorMap) return color;
+
+        const expression = ["match", ["get", colorProperty]];
+        for (const [value, mappedColor] of Object.entries(colorMap)) {
+          expression.push(value, mappedColor);
+        }
+        expression.push(CATEGORY_FALLBACK_COLOR);
+        return expression;
+      }
+
+      function extendBoundsFromCoords(coords, bounds) {
+        if (!Array.isArray(coords) || coords.length === 0) return;
+        if (typeof coords[0] === "number" && typeof coords[1] === "number") {
+          bounds.extend([coords[0], coords[1]]);
+          return;
+        }
+        for (const item of coords) {
+          extendBoundsFromCoords(item, bounds);
+        }
+      }
+
+      function computeGeoJsonBounds(geojson) {
+        const bounds = new maplibregl.LngLatBounds();
+        if (!geojson) return bounds;
+
+        const features =
+          geojson.type === "FeatureCollection"
+            ? geojson.features || []
+            : geojson.type === "Feature"
+              ? [geojson]
+              : [{ geometry: geojson }];
+
+        for (const feature of features) {
+          if (feature?.geometry?.coordinates) {
+            extendBoundsFromCoords(feature.geometry.coordinates, bounds);
+          }
+        }
+        return bounds;
+      }
+
+      async function loadLayerData(config) {
+        if (!state.mapReady) return;
+
+        const entry = {
+          config,
+          data: null,
+          sublayerIds: [],
+          status: "loading"
+        };
+        state.layers.set(config.id, entry);
+        renderLayerList();
+
+        try {
+          const embeddedData = config.dataGlobal ? window[config.dataGlobal] : null;
+          if (embeddedData) {
+            // Carga sin fetch: funciona al abrir index.html con file://
+            entry.data = embeddedData;
+          } else {
+            const response = await fetch(config.url);
+            if (!response.ok) {
+              throw new Error(`HTTP ${response.status}`);
+            }
+            entry.data = await response.json();
+          }
+          entry.status = "ready";
+        } catch (err) {
+          console.error(`Error cargando capa ${config.id}:`, err);
+          entry.status = "error";
+        }
+
+        mountLayerOnMap(entry);
+        syncMapFilters(getFilterSnapshot());
+        renderLayerList();
+        renderExportControls();
+        renderBufferControls();
+        initDashboard();
+        refreshCharts(getFilterSnapshot());
+      }
+
+      function mountLayerOnMap(entry) {
+        if (
+          entry.status !== "ready" ||
+          !entry.data ||
+          !state.mapReady ||
+          !map.isStyleLoaded()
+        ) return;
+
+        const { id } = entry.config;
+        const visible = state.filters.visibleLayerIds.has(id);
+        const color = SYMBOLOGY_CONFIG[id]?.color || DEFAULT_LAYER_COLOR;
+        const colorExpression = buildColorExpression(id);
+        const sourceId = `source-${id}`;
+
+        if (!map.getSource(sourceId)) {
+          map.addSource(sourceId, {
+            type: "geojson",
+            data: entry.data
+          });
+        }
+
+        if (!map.getLayer(`${id}-fill`)) {
+          entry.sublayerIds = addGeometryAgnosticLayers(id, sourceId, color, visible, colorExpression);
+        }
+
+        if (!state.hasFittedBounds && id === "humedales-urbanos") {
+          const bounds = computeGeoJsonBounds(entry.data);
+          if (!bounds.isEmpty()) {
+            map.fitBounds(bounds, { padding: 48, maxZoom: 15 });
+            state.hasFittedBounds = true;
+          }
+        }
+      }
+
+      function renderProcessLegendItems() {
+        const container = processLegendEl.lastElementChild;
+        if (!container) return;
+
+        container.innerHTML = "";
+        for (const config of LAYERS_CONFIG) {
+          if (!state.filters.visibleLayerIds.has(config.id)) continue;
+          const legend = SYMBOLOGY_CONFIG[config.id]?.legend;
+          if (!Array.isArray(legend)) continue;
+
+          for (const item of legend) {
+            const row = document.createElement("div");
+            row.className = "flex items-center gap-2";
+
+            const swatch = document.createElement("span");
+            swatch.className = "h-3.5 w-3.5 shrink-0 rounded-full";
+            swatch.style.backgroundColor = item.color;
+
+            const label = document.createElement("span");
+            label.textContent = item.label;
+
+            row.append(swatch, label);
+            container.appendChild(row);
+          }
+        }
+      }
+
+      function syncProcessLegend() {
+        renderProcessLegendItems();
+        const hasVisibleLegend =
+          (processLegendEl.lastElementChild?.children.length || 0) > 0;
+        processLegendEl.classList.toggle("hidden", !hasVisibleLegend);
+      }
+
+      function toggleLayerVisibility(layerId, isVisible) {
+        if (!state.layers.has(layerId)) return;
+        const next = new Set(state.filters.visibleLayerIds);
+        if (isVisible) {
+          next.add(layerId);
+        } else {
+          next.delete(layerId);
+        }
+        applyFilters({ visibleLayerIds: next });
+      }
+
+      function renderLayerList() {
+        layerListEl.innerHTML = "";
+
+        if (LAYERS_CONFIG.length === 0) {
+          const emptyMsg = document.createElement("p");
+          emptyMsg.className = "text-xs text-slate-500 leading-relaxed";
+          emptyMsg.textContent =
+            "Sin capas GeoJSON configuradas aún. Añade una entrada en LAYERS_CONFIG cuando tengas el archivo.";
+          layerListEl.appendChild(emptyMsg);
+          return;
+        }
+
+        for (const config of LAYERS_CONFIG) {
+          const entry = state.layers.get(config.id);
+          const row = document.createElement("label");
+          row.className =
+            "flex items-center justify-between gap-2 rounded-lg border border-slate-100 px-2.5 py-2 hover:bg-slate-50 cursor-pointer";
+
+          const left = document.createElement("div");
+          left.className = "flex items-center gap-2 min-w-0";
+
+          const swatch = document.createElement("span");
+          swatch.className = "h-3 w-3 shrink-0 rounded-full";
+          swatch.style.backgroundColor =
+            SYMBOLOGY_CONFIG[config.id]?.color || DEFAULT_LAYER_COLOR;
+
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "truncate text-xs font-medium text-slate-800";
+          nameSpan.textContent = config.name;
+
+          left.append(swatch, nameSpan);
+
+          const right = document.createElement("div");
+          right.className = "flex items-center gap-2 shrink-0";
+
+          if (entry?.status === "loading") {
+            const loading = document.createElement("span");
+            loading.className = "text-[11px] text-slate-400";
+            loading.textContent = "Cargando...";
+            right.appendChild(loading);
+          } else if (entry?.status === "error") {
+            const err = document.createElement("span");
+            err.className = "text-[11px] font-medium text-rose-600";
+            err.textContent = "Error";
+            right.appendChild(err);
+          } else {
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = state.filters.visibleLayerIds.has(config.id);
+            checkbox.className = "h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500";
+            checkbox.addEventListener("change", (e) => {
+              toggleLayerVisibility(config.id, e.target.checked);
+            });
+            right.appendChild(checkbox);
+          }
+
+          row.append(left, right);
+          layerListEl.appendChild(row);
+        }
+      }
+
+      // ---------------------------------------------------------------------
+      // Exportación del subconjunto filtrado (hoy: capas visibles con datos listos)
+      // ---------------------------------------------------------------------
+      const SHP_FIELD_ALIASES = {
+        objectid: "OBJECTID",
+        region: "REGION",
+        comuna: "COMUNA",
+        cod_humedal: "COD_HUM",
+        nombre_humedal: "NOMBRE",
+        ha: "HA",
+        proceso_humedal_urbano: "PROCESO",
+        resolucion: "RESOLUCION",
+        url_res_bcn: "URL_BCN",
+        url_simbio: "URL_SIMB",
+        srid: "SRID",
+        id_vu: "ID_VU",
+        nombre_establecimiento: "ESTABLEC",
+        razon_social: "RAZON_SOC",
+        rubro: "RUBRO",
+        rol_establecimiento: "ROL",
+        tratamiento_principal: "TRATAM",
+        toneladas_totales: "TONELADAS",
+        total_declaraciones: "N_DECL"
+      };
+
+      const SHP_PRJ_WKT =
+        'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["Degree",0.017453292519943295]]';
+
+      function matchesFilters(properties, snapshot) {
+        const props = properties || {};
+        const filters = snapshot || state.filters;
+        for (const [key, definition] of Object.entries(FILTER_FIELDS)) {
+          const expected = filters[key];
+          if (expected == null) continue;
+          const actual = definition.normalized
+            ? normalizeRegion(props[definition.property])
+            : props[definition.property];
+          if (actual !== expected) return false;
+        }
+        return true;
+      }
+
+      // Selector único de entidades filtradas. Exportación, buffer con alcance
+      // "Filtradas" y gráficos consumen exactamente esta función.
+      function getFilteredFeatures(layerId, snapshot) {
+        const features = [];
+        const filters = snapshot || state.filters;
+        for (const config of LAYERS_CONFIG) {
+          if (layerId && config.id !== layerId) continue;
+          if (!filters.visibleLayerIds.has(config.id)) continue;
+          const entry = state.layers.get(config.id);
+          if (!entry || entry.status !== "ready" || !entry.data) continue;
+          if (entry.data.type !== "FeatureCollection") continue;
+          if (!Array.isArray(entry.data.features)) continue;
+          for (const feature of entry.data.features) {
+            if (matchesFilters(feature.properties, filters)) features.push(feature);
+          }
+        }
+        return features;
+      }
+
+      function hasShpwrite() {
+        return Boolean(window.shpwrite && typeof window.shpwrite.zip === "function");
+      }
+
+      function renderExportControls(message) {
+        if (exportBusy && !message) return;
+
+        const count = getFilteredFeatures().length;
+        const hasResults = count > 0;
+        const shpAvailable = hasShpwrite();
+
+        if (message) {
+          exportStatusEl.textContent = message;
+        } else if (!hasResults) {
+          exportStatusEl.textContent = shpAvailable
+            ? "No hay resultados para exportar"
+            : "No hay resultados · Shapefile no disponible";
+        } else if (shpAvailable) {
+          exportStatusEl.textContent = `${count} entidades listas para exportar`;
+        } else {
+          exportStatusEl.textContent = `${count} entidades · Shapefile no disponible`;
+        }
+
+        exportGeojsonBtn.disabled = exportBusy || !hasResults;
+        exportShpBtn.disabled = exportBusy || !hasResults || !shpAvailable;
+        exportPanelEl.setAttribute("aria-busy", String(exportBusy));
+      }
+
+      function buildFilteredGeoJson() {
+        return {
+          type: "FeatureCollection",
+          features: getFilteredFeatures().map((feature) => ({
+            type: "Feature",
+            geometry: feature.geometry,
+            properties: feature.properties ? { ...feature.properties } : {}
+          }))
+        };
+      }
+
+      function projectPropertiesForShp(properties) {
+        const projected = {};
+        for (const [key, value] of Object.entries(properties || {})) {
+          if (value == null || typeof value === "object" || typeof value === "function") continue;
+
+          const alias = SHP_FIELD_ALIASES[key] || key.slice(0, 10);
+          if (Object.prototype.hasOwnProperty.call(projected, alias)) continue;
+          projected[alias] = typeof value === "boolean" ? String(value) : value;
+        }
+        return projected;
+      }
+
+      function buildShpGeoJson() {
+        return {
+          type: "FeatureCollection",
+          features: getFilteredFeatures().map((feature) => ({
+            type: "Feature",
+            geometry: feature.geometry,
+            properties: projectPropertiesForShp(feature.properties || {})
+          }))
+        };
+      }
+
+      function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function waitForPaint() {
+        return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+      }
+
+      async function exportFilteredGeoJson() {
+        if (exportBusy || getFilteredFeatures().length === 0) return;
+
+        exportBusy = true;
+        renderExportControls("Generando GeoJSON…");
+        await waitForPaint();
+
+        let message = "Descarga lista";
+        try {
+          const blob = new Blob([JSON.stringify(buildFilteredGeoJson())], {
+            type: "application/geo+json"
+          });
+          downloadBlob(blob, "entidades_filtradas.geojson");
+        } catch (err) {
+          console.error("Error exportando GeoJSON:", err);
+          message = `Error al generar GeoJSON: ${err?.message || err}`;
+        } finally {
+          exportBusy = false;
+          renderExportControls(message);
+        }
+      }
+
+      async function exportFilteredShapefile() {
+        if (exportBusy || !hasShpwrite() || getFilteredFeatures().length === 0) return;
+
+        exportBusy = true;
+        renderExportControls("Generando Shapefile ZIP…");
+        await waitForPaint();
+
+        let message = "Descarga lista";
+        try {
+          const blob = await window.shpwrite.zip(buildShpGeoJson(), {
+            outputType: "blob",
+            folder: "visor_export",
+            types: { point: "sinader", polygon: "humedales" },
+            prj: SHP_PRJ_WKT
+          });
+          downloadBlob(blob, "entidades_filtradas.zip");
+        } catch (err) {
+          console.error("Error exportando Shapefile:", err);
+          message = `Error al generar Shapefile: ${err?.message || err}`;
+        } finally {
+          exportBusy = false;
+          renderExportControls(message);
+        }
+      }
+
+      exportGeojsonBtn.addEventListener("click", exportFilteredGeoJson);
+      exportShpBtn.addEventListener("click", exportFilteredShapefile);
+      renderExportControls();
+
+      // ---------------------------------------------------------------------
+      // Análisis de buffer client-side con Turf.js
+      // ---------------------------------------------------------------------
+      const BUFFER_SOURCE_ID = "source-buffer-result";
+      const BUFFER_FILL_ID = "buffer-result-fill";
+      const BUFFER_LINE_ID = "buffer-result-line";
+      const BUFFER_BATCH_SIZE = 15;
+
+      function getAllReadyFeatures() {
+        const features = [];
+        for (const config of LAYERS_CONFIG) {
+          const entry = state.layers.get(config.id);
+          if (!entry || entry.status !== "ready" || !entry.data) continue;
+          if (entry.data.type !== "FeatureCollection" || !Array.isArray(entry.data.features)) continue;
+          features.push(...entry.data.features);
+        }
+        return features;
+      }
+
+      // ---------------------------------------------------------------------
+      // Filtros en el mapa y panel analítico (Chart.js)
+      // ---------------------------------------------------------------------
+      function buildAttributeExpressions(snapshot) {
+        const expressions = [];
+        for (const [key, definition] of Object.entries(FILTER_FIELDS)) {
+          const value = snapshot[key];
+          if (value == null) continue;
+          if (definition.normalized) {
+            expressions.push([
+              "in",
+              ["get", definition.property],
+              ["literal", regionSourceValues(value)]
+            ]);
+          } else {
+            expressions.push(["==", ["get", definition.property], value]);
+          }
+        }
+        return expressions;
+      }
+
+      function syncMapFilters(snapshot) {
+        const attributes = buildAttributeExpressions(snapshot);
+        for (const entry of state.layers.values()) {
+          for (const subId of entry.sublayerIds) {
+            if (!map.getLayer(subId)) continue;
+            const base = geometryFilterFor(subId);
+            map.setFilter(subId, attributes.length ? ["all", base, ...attributes] : base);
+          }
+        }
+      }
+
+      function syncLayerVisibilityFromState(snapshot) {
+        for (const entry of state.layers.values()) {
+          const visibility = snapshot.visibleLayerIds.has(entry.config.id) ? "visible" : "none";
+          for (const subId of entry.sublayerIds) {
+            if (map.getLayer(subId)) {
+              map.setLayoutProperty(subId, "visibility", visibility);
+            }
+          }
+        }
+      }
+
+      const CHART_COLORS = {
+        "humedales-region": "rgba(8, 145, 178, 0.82)",
+        "sinader-rubro": "rgba(124, 58, 237, 0.82)"
+      };
+      const TREATMENT_COLORS = {
+        Eliminación: "#f97316",
+        Valorización: "#22c55e",
+        "Recepción y Almacenamiento": "#0ea5e9"
+      };
+      const SELECTED_COLOR = "#4338ca";
+      const numberFormatter = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 2 });
+      const compactFormatter = new Intl.NumberFormat("es-CL", {
+        notation: "compact",
+        maximumFractionDigits: 1
+      });
+      const chartInstances = new Map();
+
+      function formatNumber(value) {
+        return numberFormatter.format(Number(value) || 0);
+      }
+
+      function formatCompact(value) {
+        const number = Number(value) || 0;
+        return Math.abs(number) >= 10000
+          ? compactFormatter.format(number)
+          : numberFormatter.format(number);
+      }
+
+      function truncateLabel(label, maxLength) {
+        return label.length > maxLength ? `${label.slice(0, maxLength - 1)}…` : label;
+      }
+
+      const DASHBOARD_CHARTS = [
+        {
+          id: "humedales-region",
+          canvasId: "chart-humedales-region",
+          layerId: "humedales-urbanos",
+          groupBy: "region",
+          normalized: true,
+          valueField: "ha",
+          operation: "sum",
+          type: "bar",
+          filterKey: "region",
+          label: "Humedales por región (ha)"
+        },
+        {
+          id: "sinader-rubro",
+          canvasId: "chart-sinader-rubro",
+          layerId: "sinader-establecimientos",
+          groupBy: "rubro",
+          normalized: false,
+          valueField: "toneladas_totales",
+          operation: "count",
+          top: 10,
+          type: "bar",
+          filterKey: "rubro",
+          label: "Establecimientos por rubro"
+        },
+        {
+          id: "sinader-tratamiento",
+          canvasId: "chart-sinader-tratamiento",
+          layerId: "sinader-establecimientos",
+          groupBy: "tratamiento_principal",
+          normalized: false,
+          valueField: "toneladas_totales",
+          operation: "sum",
+          type: "doughnut",
+          filterKey: "tratamiento",
+          label: "Tonelaje por tratamiento"
+        }
+      ];
+
+      function aggregateBy(features, spec) {
+        const buckets = new Map();
+        for (const feature of features) {
+          const props = feature.properties || {};
+          const raw = props[spec.groupBy];
+          const key = raw == null || raw === ""
+            ? "Sin dato"
+            : spec.normalized
+              ? normalizeRegion(raw)
+              : String(raw);
+          if (!buckets.has(key)) {
+            buckets.set(key, { label: key, value: 0, sum: 0, count: 0 });
+          }
+          const bucket = buckets.get(key);
+          bucket.count += 1;
+          const numeric = Number(props[spec.valueField]);
+          if (Number.isFinite(numeric)) bucket.sum += numeric;
+        }
+
+        let rows = [...buckets.values()];
+        for (const row of rows) {
+          row.value = spec.operation === "count" ? row.count : row.sum;
+        }
+        rows.sort((a, b) => b.value - a.value);
+        if (spec.top && rows.length > spec.top) {
+          const head = rows.slice(0, spec.top);
+          const tail = rows.slice(spec.top);
+          head.push({
+            label: "Otros",
+            value: tail.reduce((total, row) => total + row.value, 0),
+            sum: tail.reduce((total, row) => total + row.sum, 0),
+            count: tail.reduce((total, row) => total + row.count, 0)
+          });
+          rows = head;
+        }
+        return rows;
+      }
+
+      function chartTooltipLabel(spec, row) {
+        if (spec.id === "humedales-region") {
+          return `${formatNumber(row.count)} humedales · ${formatNumber(row.sum)} ha`;
+        }
+        if (spec.id === "sinader-rubro") {
+          return `${formatNumber(row.count)} establecimientos · ${formatNumber(row.sum)} t declaradas`;
+        }
+        return `${formatNumber(row.sum)} t · ${formatNumber(row.count)} establecimientos`;
+      }
+
+      function createDashboardChart(spec) {
+        const canvas = document.getElementById(spec.canvasId);
+        if (!canvas || typeof window.Chart !== "function") return null;
+        const isDoughnut = spec.type === "doughnut";
+
+        const chart = new window.Chart(canvas, {
+          type: isDoughnut ? "doughnut" : "bar",
+          data: {
+            labels: [],
+            datasets: [
+              {
+                label: spec.label,
+                data: [],
+                backgroundColor: [],
+                borderColor: "#ffffff",
+                borderWidth: isDoughnut ? 1 : 0,
+                borderRadius: isDoughnut ? 0 : 5
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            indexAxis: isDoughnut ? undefined : "y",
+            layout: { padding: 2 },
+            plugins: {
+              legend: {
+                display: isDoughnut,
+                position: "bottom",
+                labels: { boxWidth: 8, boxHeight: 8, font: { size: 9 } }
+              },
+              tooltip: {
+                callbacks: {
+                  label: (context) => {
+                    const row = chart._rows?.[context.dataIndex];
+                    return row ? chartTooltipLabel(spec, row) : "";
+                  }
+                }
+              }
+            },
+            scales: isDoughnut
+              ? {}
+              : {
+                  x: {
+                    beginAtZero: true,
+                    ticks: {
+                      font: { size: 8 },
+                      callback: (value) => formatCompact(value)
+                    },
+                    grid: { color: "rgba(15, 23, 42, 0.06)" }
+                  },
+                  y: {
+                    ticks: { font: { size: 8 }, autoSkip: false },
+                    grid: { display: false }
+                  }
+                }
+          }
+        });
+
+        chart.options.onClick = (event, elements) => {
+          if (!elements.length) return;
+          const row = chart._rows?.[elements[0].index];
+          if (!row || row.label === "Otros") return;
+          const current = state.filters[spec.filterKey];
+          const next = current === row.label ? null : row.label;
+          applyFilters({ [spec.filterKey]: next });
+
+          if (next && spec.filterKey === "region") {
+            const features = getFilteredFeatures(spec.layerId).filter(
+              (feature) => normalizeRegion(feature.properties?.region) === next
+            );
+            const bounds = computeGeoJsonBounds({ type: "FeatureCollection", features });
+            if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 48, maxZoom: 14 });
+          }
+        };
+        return chart;
+      }
+
+      function refreshCharts(snapshot) {
+        if (!chartsReady) return;
+        const filters = snapshot || state.filters;
+        let anyData = false;
+
+        for (const spec of DASHBOARD_CHARTS) {
+          const chart = chartInstances.get(spec.id);
+          if (!chart) continue;
+          const rows = aggregateBy(getFilteredFeatures(spec.layerId, filters), spec);
+          chart._rows = rows;
+          chart.data.labels = rows.map((row) => truncateLabel(row.label, 16));
+
+          const dataset = chart.data.datasets[0];
+          dataset.data = rows.map((row) => row.value);
+          const selected = filters[spec.filterKey];
+          dataset.backgroundColor = rows.map((row) => {
+            if (row.label === selected) return SELECTED_COLOR;
+            if (spec.id === "sinader-tratamiento") {
+              return TREATMENT_COLORS[row.label] || CATEGORY_FALLBACK_COLOR;
+            }
+            return CHART_COLORS[spec.id];
+          });
+          chart.update("none");
+
+          const emptyEl = chart.canvas.parentElement?.querySelector(".chart-empty");
+          if (emptyEl) emptyEl.classList.toggle("hidden", rows.length > 0);
+          if (rows.length > 0) anyData = true;
+        }
+
+        chartStatusEl.textContent = anyData
+          ? `${formatNumber(getFilteredFeatures(undefined, filters).length)} entidades · clic para filtrar`
+          : "Sin datos para el filtro actual";
+        dashboardPanelEl.setAttribute("aria-busy", "false");
+      }
+
+      function initDashboard() {
+        if (dashboardInitialized) return;
+        dashboardInitialized = true;
+        if (typeof window.Chart !== "function") {
+          dashboardPanelEl.classList.add("hidden");
+          chartStatusEl.textContent = "Panel analítico no disponible (verifica conexión)";
+          return;
+        }
+        for (const spec of DASHBOARD_CHARTS) {
+          const chart = createDashboardChart(spec);
+          if (chart) chartInstances.set(spec.id, chart);
+        }
+        chartsReady = chartInstances.size === DASHBOARD_CHARTS.length;
+        if (!chartsReady) {
+          dashboardPanelEl.classList.add("hidden");
+          return;
+        }
+        refreshCharts(getFilterSnapshot());
+      }
+
+      onFiltersChange(syncLayerVisibilityFromState);
+      onFiltersChange(renderFilterResetControl);
+      onFiltersChange(syncProcessLegend);
+      onFiltersChange(renderLayerList);
+      onFiltersChange(() => renderExportControls());
+      onFiltersChange(() => renderBufferControls());
+      onFiltersChange(syncMapFilters);
+      onFiltersChange(refreshCharts);
+
+      function renderBufferControls(message) {
+        if (bufferBusy && !message) return;
+        const hasResult = Boolean(state.bufferResult && state.bufferResult.features.length > 0);
+        const turfAvailable = Boolean(window.turf && typeof window.turf.buffer === "function");
+        const sourceCount = bufferScopeSelect.value === "all"
+          ? getAllReadyFeatures().length
+          : getFilteredFeatures().length;
+        if (message) {
+          bufferStatusEl.textContent = message;
+        }
+        runBufferBtn.disabled = bufferBusy || !turfAvailable || sourceCount === 0;
+        clearBufferBtn.disabled = bufferBusy || !hasResult;
+        exportBufferBtn.disabled = bufferBusy || !hasResult;
+        bufferPanelEl.setAttribute("aria-busy", String(bufferBusy));
+      }
+
+      function mountBufferLayerOnMap() {
+        if (!state.mapReady || !map.isStyleLoaded() || !state.bufferResult) return;
+
+        const source = map.getSource(BUFFER_SOURCE_ID);
+        if (source) {
+          source.setData(state.bufferResult);
+        } else {
+          map.addSource(BUFFER_SOURCE_ID, {
+            type: "geojson",
+            data: state.bufferResult
+          });
+        }
+
+        if (!map.getLayer(BUFFER_FILL_ID)) {
+          map.addLayer({
+            id: BUFFER_FILL_ID,
+            type: "fill",
+            source: BUFFER_SOURCE_ID,
+            paint: {
+              "fill-color": "#06b6d4",
+              "fill-opacity": 0.22
+            }
+          });
+        }
+
+        if (!map.getLayer(BUFFER_LINE_ID)) {
+          map.addLayer({
+            id: BUFFER_LINE_ID,
+            type: "line",
+            source: BUFFER_SOURCE_ID,
+            paint: {
+              "line-color": "#0e7490",
+              "line-width": 2,
+              "line-dasharray": [3, 2]
+            }
+          });
+        }
+      }
+
+      function clearBufferResult() {
+        state.bufferResult = null;
+        if (map.getLayer(BUFFER_LINE_ID)) map.removeLayer(BUFFER_LINE_ID);
+        if (map.getLayer(BUFFER_FILL_ID)) map.removeLayer(BUFFER_FILL_ID);
+        if (map.getSource(BUFFER_SOURCE_ID)) map.removeSource(BUFFER_SOURCE_ID);
+        renderBufferControls("Buffer limpiado");
+      }
+
+      function yieldToMain() {
+        return new Promise((resolve) => window.setTimeout(resolve, 0));
+      }
+
+      function flattenPolygonsForDissolve(featureCollection) {
+        const polygons = [];
+        const flattened = window.turf.flatten(featureCollection);
+        for (const f of flattened.features || []) {
+          if (f?.geometry?.type === "Polygon") {
+            polygons.push(f);
+          }
+        }
+        return window.turf.featureCollection(polygons);
+      }
+
+      async function runBufferAnalysis() {
+        if (bufferBusy) return;
+        if (!window.turf || typeof window.turf.buffer !== "function") {
+          renderBufferControls("Turf.js no disponible (verifica conexión)");
+          return;
+        }
+
+        const distance = Number(bufferDistanceInput.value);
+        if (!Number.isFinite(distance) || distance <= 0) {
+          renderBufferControls("Ingresa una distancia válida (> 0 m)");
+          return;
+        }
+
+        const scope = bufferScopeSelect.value;
+        const sourceFeatures = scope === "all" ? getAllReadyFeatures() : getFilteredFeatures();
+        if (sourceFeatures.length === 0) {
+          renderBufferControls("Sin entidades disponibles para buffer");
+          return;
+        }
+
+        const useDissolve = Boolean(bufferDissolveCheckbox.checked);
+        bufferBusy = true;
+        renderBufferControls(`Calculando buffer: 0 / ${sourceFeatures.length}…`);
+        await waitForPaint();
+
+        try {
+          const buffered = [];
+          for (let i = 0; i < sourceFeatures.length; i += BUFFER_BATCH_SIZE) {
+            const batch = sourceFeatures.slice(i, i + BUFFER_BATCH_SIZE);
+            for (const feature of batch) {
+              const res = window.turf.buffer(feature, distance, {
+                units: "meters",
+                steps: 16
+              });
+              if (res && res.geometry) {
+                res.properties = {
+                  ...(feature.properties || {}),
+                  buffer_m: distance
+                };
+                buffered.push(res);
+              }
+            }
+            const done = Math.min(i + BUFFER_BATCH_SIZE, sourceFeatures.length);
+            renderBufferControls(`Calculando buffer: ${done} / ${sourceFeatures.length}…`);
+            await yieldToMain();
+          }
+
+          let resultCollection = window.turf.featureCollection(buffered);
+          if (useDissolve && buffered.length > 0) {
+            renderBufferControls("Aplicando dissolve…");
+            await waitForPaint();
+            const flat = flattenPolygonsForDissolve(resultCollection);
+            if (flat.features.length > 0) {
+              resultCollection = window.turf.dissolve(flat);
+              for (const f of resultCollection.features) {
+                f.properties = { ...(f.properties || {}), buffer_m: distance, dissolved: true };
+              }
+            }
+          }
+
+          state.bufferResult = resultCollection;
+          mountBufferLayerOnMap();
+          bufferBusy = false;
+          renderBufferControls(
+            `Buffer listo: ${resultCollection.features.length} área(s) (${distance} m)`
+          );
+        } catch (err) {
+          console.error("Error generando buffer:", err);
+          bufferBusy = false;
+          renderBufferControls(`Error en buffer: ${err?.message || err}`);
+        }
+      }
+
+      function exportBufferGeoJson() {
+        if (!state.bufferResult || state.bufferResult.features.length === 0) return;
+        const blob = new Blob([JSON.stringify(state.bufferResult)], {
+          type: "application/geo+json"
+        });
+        downloadBlob(blob, "buffer_resultado.geojson");
+        renderBufferControls("Buffer exportado (.geojson)");
+      }
+
+      runBufferBtn.addEventListener("click", runBufferAnalysis);
+      clearBufferBtn.addEventListener("click", clearBufferResult);
+      exportBufferBtn.addEventListener("click", exportBufferGeoJson);
+      bufferScopeSelect.addEventListener("change", () => {
+        const count = bufferScopeSelect.value === "all"
+          ? getAllReadyFeatures().length
+          : getFilteredFeatures().length;
+        renderBufferControls(count === 0 ? "Sin entidades disponibles para buffer" : undefined);
+      });
+      renderBufferControls();
+      if (!window.turf || typeof window.turf.buffer !== "function") {
+        bufferStatusEl.textContent = "Turf.js no disponible (verifica conexión)";
+      }
+
+      map.on("style.load", () => {
+        if (state.styleTier === "primary") {
+          setBasemapStatus("Mapa base: Vectorial");
+        }
+        // Re-monta las capas si el estilo cambió (ej. tras activar un fallback)
+        for (const entry of state.layers.values()) {
+          mountLayerOnMap(entry);
+        }
+        syncMapFilters(getFilterSnapshot());
+        mountBufferLayerOnMap();
+      });
+
+      map.on("load", () => {
+        state.mapReady = true;
+        renderLayerList();
+        syncProcessLegend();
+        renderFilterResetControl(getFilterSnapshot());
+        for (const config of LAYERS_CONFIG) {
+          loadLayerData(config);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
